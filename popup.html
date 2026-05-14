@@ -1,0 +1,275 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <title>Bug Reproducer</title>
+  <style>
+    *, *::before, *::after { margin: 0; padding: 0; box-sizing: border-box; }
+
+    body {
+      width: 380px;
+      font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, sans-serif;
+      background: #0d0d14;
+      color: #dde1f0;
+      overflow-x: hidden;
+    }
+
+    /* ── Header ── */
+    .header {
+      background: linear-gradient(135deg, #13132a 0%, #0e1525 100%);
+      padding: 16px 18px;
+      display: flex;
+      align-items: center;
+      gap: 12px;
+      border-bottom: 1px solid #1e1e3a;
+    }
+    .logo {
+      width: 40px; height: 40px;
+      background: linear-gradient(135deg, #ff4057, #c0293e);
+      border-radius: 10px;
+      display: flex; align-items: center; justify-content: center;
+      font-size: 20px;
+      box-shadow: 0 4px 14px rgba(255,64,87,.4);
+      flex-shrink: 0;
+    }
+    .header h1 { font-size: 17px; font-weight: 700; color: #fff; }
+    .header p  { font-size: 11px; color: #6a6a9a; margin-top: 2px; }
+
+    /* ── Status bar ── */
+    .statusbar {
+      display: flex;
+      align-items: center;
+      gap: 8px;
+      padding: 9px 18px;
+      background: #10101c;
+      border-bottom: 1px solid #1a1a2e;
+    }
+    .dot {
+      width: 8px; height: 8px;
+      border-radius: 50%;
+      background: #333355;
+      flex-shrink: 0;
+      transition: background .3s, box-shadow .3s;
+    }
+    .dot.recording {
+      background: #ff4057;
+      box-shadow: 0 0 6px #ff4057;
+      animation: blink 1s infinite;
+    }
+    @keyframes blink { 0%,100%{opacity:1} 50%{opacity:.4} }
+    .status-label { font-size: 12px; color: #7777aa; }
+    .status-label b { color: #c0c8e8; font-weight: 600; }
+
+    /* ── Counters ── */
+    .counters {
+      display: grid;
+      grid-template-columns: repeat(3, 1fr);
+      border-bottom: 1px solid #1a1a2e;
+    }
+    .ctr {
+      padding: 12px 8px;
+      text-align: center;
+      border-right: 1px solid #1a1a2e;
+    }
+    .ctr:last-child { border-right: none; }
+    .ctr-val {
+      font-size: 26px; font-weight: 700; color: #fff;
+      transition: color .2s;
+    }
+    .ctr-label {
+      font-size: 10px; color: #55558a;
+      text-transform: uppercase; letter-spacing: .6px; margin-top: 3px;
+    }
+    .ctr.clicks  .ctr-val { color: #ffd93d; }
+    .ctr.network .ctr-val { color: #4dd9ff; }
+    .ctr.console .ctr-val { color: #ff6b7a; }
+
+    /* ── Rec indicator ── */
+    .rec-bar {
+      display: none;
+      align-items: center;
+      gap: 8px;
+      margin: 12px 16px 0;
+      padding: 9px 14px;
+      background: rgba(255,64,87,.08);
+      border: 1px solid rgba(255,64,87,.2);
+      border-radius: 8px;
+      font-size: 12px;
+      color: #ff6070;
+    }
+    .rec-bar.active { display: flex; }
+    .rec-pulse {
+      width: 8px; height: 8px;
+      border-radius: 50%; background: #ff4057;
+      animation: blink 1s infinite;
+    }
+    #recTimer { margin-left: auto; font-weight: 700; font-variant-numeric: tabular-nums; }
+
+    /* ── Main button ── */
+    .main-btn {
+      display: flex; align-items: center; justify-content: center; gap: 8px;
+      width: calc(100% - 32px);
+      margin: 12px 16px;
+      padding: 13px;
+      border: none; border-radius: 10px;
+      font-size: 14px; font-weight: 700;
+      cursor: pointer; transition: transform .15s, box-shadow .15s;
+    }
+    .main-btn:hover { transform: translateY(-1px); }
+    .btn-start {
+      background: linear-gradient(135deg, #ff4057, #c0293e);
+      color: #fff;
+      box-shadow: 0 4px 18px rgba(255,64,87,.35);
+    }
+    .btn-stop {
+      background: linear-gradient(135deg, #2ed573, #1ab05a);
+      color: #fff;
+      box-shadow: 0 4px 18px rgba(46,213,115,.3);
+    }
+
+    /* ── Action buttons ── */
+    .actions { padding: 0 16px 10px; display: flex; flex-direction: column; gap: 7px; }
+    .act-btn {
+      display: flex; align-items: center; gap: 12px;
+      padding: 10px 14px;
+      border: 1px solid #1e1e36;
+      border-radius: 8px;
+      background: #131326;
+      color: #b0b8d8;
+      font-size: 12px; font-weight: 500;
+      cursor: pointer; text-align: left;
+      transition: background .15s, border-color .15s, color .15s;
+      width: 100%;
+    }
+    .act-btn:hover:not(:disabled) {
+      background: #1c1c3c; border-color: #3a3a6a; color: #fff;
+    }
+    .act-btn:disabled { opacity: .35; cursor: not-allowed; }
+    .act-btn .aico { font-size: 18px; flex-shrink: 0; }
+    .act-btn .atxt { line-height: 1.3; }
+    .act-btn .asub { font-size: 10px; color: #55558a; margin-top: 2px; }
+    .act-btn.github { border-color: #2a2a5a; }
+    .act-btn.github:hover:not(:disabled) { border-color: #6060cc; background: #161630; }
+
+    /* ── Timeline ── */
+    .timeline-wrap {
+      margin: 0 16px 16px;
+      border: 1px solid #1a1a2e;
+      border-radius: 8px;
+      overflow: hidden;
+    }
+    .tl-head {
+      background: #131326;
+      padding: 7px 12px;
+      font-size: 10px; color: #55558a;
+      text-transform: uppercase; letter-spacing: .6px;
+      display: flex; justify-content: space-between;
+      border-bottom: 1px solid #1a1a2e;
+    }
+    .tl-list { max-height: 150px; overflow-y: auto; }
+    .tl-item {
+      display: flex; align-items: flex-start; gap: 8px;
+      padding: 6px 12px;
+      border-bottom: 1px solid #111122;
+      font-size: 11px;
+    }
+    .tl-item:last-child { border-bottom: none; }
+    .tl-ico { flex-shrink: 0; font-size: 12px; margin-top: 1px; }
+    .tl-body { flex: 1; min-width: 0; }
+    .tl-txt { color: #a0a8c8; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+    .tl-t   { color: #33335a; font-size: 10px; margin-top: 1px; }
+    .empty  { padding: 20px; text-align: center; color: #33335a; font-size: 11px; line-height: 1.6; }
+
+    /* ── Toast ── */
+    .toast {
+      position: fixed; bottom: 14px; left: 50%;
+      transform: translateX(-50%) translateY(60px);
+      padding: 8px 16px;
+      border-radius: 6px;
+      font-size: 12px; font-weight: 600; color: #fff;
+      background: #2ed573;
+      transition: transform .25s ease;
+      pointer-events: none; white-space: nowrap; z-index: 999;
+    }
+    .toast.show { transform: translateX(-50%) translateY(0); }
+    .toast.err  { background: #ff4057; }
+
+    ::-webkit-scrollbar { width: 4px; }
+    ::-webkit-scrollbar-track { background: transparent; }
+    ::-webkit-scrollbar-thumb { background: #222240; border-radius: 2px; }
+  </style>
+</head>
+<body>
+
+  <div class="header">
+    <div class="logo">🐛</div>
+    <div>
+      <h1>Bug Reproducer</h1>
+      <p>Record · Analyze · Report</p>
+    </div>
+  </div>
+
+  <div class="statusbar">
+    <div class="dot" id="dot"></div>
+    <div class="status-label" id="statusLabel">Ready — <b id="pageTitle">current tab</b></div>
+  </div>
+
+  <div class="counters">
+    <div class="ctr clicks">
+      <div class="ctr-val" id="clickCount">0</div>
+      <div class="ctr-label">🖱 Clicks</div>
+    </div>
+    <div class="ctr network">
+      <div class="ctr-val" id="netCount">0</div>
+      <div class="ctr-label">🌐 Network</div>
+    </div>
+    <div class="ctr console">
+      <div class="ctr-val" id="consCount">0</div>
+      <div class="ctr-label">⚠ Console</div>
+    </div>
+  </div>
+
+  <div class="rec-bar" id="recBar">
+    <div class="rec-pulse"></div>
+    Recording…
+    <span id="recTimer">0:00</span>
+  </div>
+
+  <button class="main-btn btn-start" id="mainBtn">⏺ &nbsp;Start Recording</button>
+
+  <div class="actions">
+    <button class="act-btn github" id="githubBtn" disabled>
+      <span class="aico">🐙</span>
+      <div class="atxt">
+        Generate GitHub Issue
+        <div class="asub">Formats report + copies Markdown to clipboard</div>
+      </div>
+    </button>
+    <button class="act-btn" id="videoBtn" disabled>
+      <span class="aico">🎬</span>
+      <div class="atxt">
+        Download Video
+        <div class="asub">Screen recording as .webm</div>
+      </div>
+    </button>
+    <button class="act-btn" id="clearBtn" disabled>
+      <span class="aico">🗑</span>
+      <div class="atxt">Clear Recording</div>
+    </button>
+  </div>
+
+  <div class="timeline-wrap">
+    <div class="tl-head">
+      <span>Event Timeline</span>
+      <span id="tlCount">0 events</span>
+    </div>
+    <div class="tl-list" id="tlList">
+      <div class="empty">No events yet.<br>Click "Start Recording" to begin.</div>
+    </div>
+  </div>
+
+  <div class="toast" id="toast"></div>
+
+  <script src="popup.js"></script>
+</body>
+</html>
